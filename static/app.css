@@ -1,0 +1,532 @@
+/* prepaper — neutral, dense, readable.
+   Fonts: IBM Plex Serif, Sans, Mono and Math, unmodified (SIL OFL, /static/fonts/OFL-Plex.txt).
+   All four share one x-height (0.516 em), so they mix at equal sizes without adjustment.
+
+   Type scale: body 1rem, small 0.85rem, h2 1.2rem, h1 1.55rem. Serif for all
+   reading text; sans only for interface chrome (navigation, tabs, buttons). */
+
+@font-face { font-family: "IBM Plex Serif"; src: url("/static/fonts/IBMPlexSerif-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Serif"; src: url("/static/fonts/IBMPlexSerif-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "IBM Plex Serif"; src: url("/static/fonts/IBMPlexSerif-SemiBold.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Serif"; src: url("/static/fonts/IBMPlexSerif-Bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Serif"; src: url("/static/fonts/IBMPlexSerif-BoldItalic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("/static/fonts/IBMPlexSans-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("/static/fonts/IBMPlexSans-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("/static/fonts/IBMPlexSans-Bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/static/fonts/IBMPlexMono-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Math"; src: url("/static/fonts/IBMPlexMath-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+
+:root {
+  /* The width of the page's one column: header, content and footer. */
+  --page: 46rem;
+  --fg: #1c1c1a;
+  --muted: #66665f;
+  --faint: #8f8f88;
+  --line: #e2e1dc;
+  --line-strong: #c9c8c1;
+  --bg: #ffffff;
+  --bg2: #f6f5f2;
+  --bg3: #eeede8;
+  --link: #22507a;
+  --warn: #855c00;
+  --warn-bg: #fbf5e6;
+  --err: #9b2c22;
+  --err-bg: #fbefed;
+  --small: 0.85rem;
+  --serif: "IBM Plex Serif", Georgia, "Times New Roman", serif;
+  --sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #e6e5e0;
+    --muted: #a6a59e;
+    --faint: #7f7e78;
+    --line: #34332f;
+    --line-strong: #4a4944;
+    --bg: #171716;
+    --bg2: #1f1f1d;
+    --bg3: #282826;
+    --link: #8fb4d9;
+    --warn: #e0b45a;
+    --warn-bg: #2a2416;
+    --err: #ec8a80;
+    --err-bg: #2c1a18;
+  }
+  img[src$=".svg"] { background: #fff; border-radius: 2px; }
+}
+
+* { box-sizing: border-box; }
+/* The scrollbar's space is always reserved, so the centred header and page do not shift
+   sideways between short and long pages (with classic, non-overlay scrollbars). */
+html { font-size: 16px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--serif);
+  font-size: 1rem;
+  line-height: 1.5;
+  font-kerning: normal;
+  /* Long unbreakable strings (identifiers, URLs, field names) break rather than widen the
+     page on very narrow screens; words still break at spaces first. */
+  overflow-wrap: anywhere;
+}
+/* "dtls" off: \hat{i} keeps its dot, as in LaTeX (Firefox would otherwise use the dotless i).
+   Text in math (\text, \textsf, \texttt) uses the text fonts, as in LaTeX; see math-core's README. */
+math { font-family: "IBM Plex Math", math; font-feature-settings: "dtls" 0; font-size: 1em; }
+/* Chromium does not switch to the font's script-size glyphs (ssty) in superscripts, as Firefox
+   does. IBM Plex Math's plain primes are already small and raised, so f' came out raised twice;
+   its script-size primes are the ones drawn for superscripts. */
+:is(msup, msubsup) > mo:last-child,
+:is(msup, msubsup) > mrow:last-child > mo { font-feature-settings: "dtls" 0, "ssty" 1; }
+@supports (-webkit-app-region: drag) {
+  /* At body size Chrome renders superscripts at about 10px. Enlarge only the
+     prime glyphs, including double primes, using the same Plex font file. */
+  @font-face {
+    font-family: "Plex Superscript Primes";
+    src: url("/static/fonts/IBMPlexMath-Regular.woff2") format("woff2");
+    unicode-range: U+2032-2037, U+2057;
+    size-adjust: 130%;
+    font-display: swap;
+  }
+  :is(msup, msubsup) > mo:last-child,
+  :is(msup, msubsup) > mrow:last-child > mo { font-family: "Plex Superscript Primes", "IBM Plex Math", math; }
+}
+mtext { font-family: var(--serif); }
+mtext code { font-family: var(--mono); font-size: 1em; background: none; padding: 0; }
+mtext span.math-core-serif-font { font-family: var(--serif); }
+mtext span.math-core-sans-serif-font { font-family: var(--sans); }
+math[display="block"] { margin: 0.5em 0; }
+.math-block { display: block; overflow-x: auto; overflow-y: hidden; padding: 0.1em 0; }
+.math-error, .math-core-error { color: var(--err); background: var(--err-bg); font-family: var(--mono); font-size: 1em; padding: 0 0.2em; border-radius: 2px; }
+
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1, h2, h3, h4 { font-weight: 600; line-height: 1.3; margin: 1.1em 0 0.4em; }
+h1 { font-size: 1.55rem; margin-top: 0.6em; }
+h2 { font-size: 1.2rem; }
+h3, h4 { font-size: 1rem; }
+p { margin: 0.5em 0; }
+code, pre, textarea.code { font-family: var(--mono); font-size: 1em; }
+/* No ligatures in code and source text. */
+code, pre, textarea, .math-error, .cite-missing, .missing, p.raw { font-variant-ligatures: no-common-ligatures no-discretionary-ligatures; }
+code { background: var(--bg2); padding: 0 0.2em; border-radius: 2px; }
+pre { background: var(--bg2); padding: 0.6em 0.8em; overflow-x: auto; border-radius: 3px; line-height: 1.35; }
+pre code { background: none; padding: 0; }
+hr { border: 0; border-top: 1px solid var(--line); }
+table { border-collapse: collapse; }
+/* Wide tables scroll sideways in their own box instead of widening the page. */
+.table-scroll { max-width: 100%; overflow-x: auto; }
+th, td { text-align: left; vertical-align: top; padding: 0.2em 0.6em 0.2em 0; }
+img { max-width: 100%; height: auto; }
+details > summary { cursor: pointer; }
+.small { font-size: var(--small); }
+.muted { color: var(--muted); }
+.warn { color: var(--warn); }
+.err { color: var(--err); }
+.right { margin-left: auto; }
+.big { font-size: 1.2rem; letter-spacing: 0.05em; }
+/* Header and footer */
+/* Header, content and footer share one centred column, so the logo, the
+   text and the footer start at the same edge and the search box ends
+   where the text does. The editor (body.wide) uses the whole window, and
+   so do the development and status bars on every page. */
+.devbar {
+  font-family: var(--sans); font-size: var(--small); background: var(--warn-bg); color: var(--warn);
+  padding: 0.2em 1rem; border-bottom: 1px solid var(--line);
+}
+.devbar a, .devbar button.link { color: var(--warn); text-decoration: underline; }
+.statusbar {
+  font-family: var(--sans); font-size: var(--small); background: var(--bg2); color: var(--muted);
+  padding: 0.2em 1rem; border-bottom: 1px solid var(--line);
+}
+.statusbar a { text-decoration: underline; }
+header.site { border-bottom: 1px solid var(--line); }
+header.site .bar {
+  max-width: calc(var(--page) + 2rem); margin: 0 auto; padding: 0.45rem 1rem;
+  display: flex; align-items: baseline; gap: 1.2rem; flex-wrap: wrap;
+}
+.logo { font-family: var(--serif); font-size: 1.6rem; color: var(--fg); letter-spacing: 0.01em; line-height: 1; }
+.logo:hover { text-decoration: none; }
+.logo .pre { color: var(--faint); }
+header.site nav { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; font-family: var(--sans); }
+header.site nav a { color: var(--fg); }
+header.site form.search { margin-left: auto; }
+header.site form.search input { width: 13rem; }
+main { max-width: calc(var(--page) + 2rem); margin: 0 auto; padding: 0.3rem 1rem 2rem; }
+footer.site {
+  width: min(var(--page), 100% - 2rem); margin: 2rem auto 0; padding: 0.8rem 0 1.5rem; border-top: 1px solid var(--line);
+  font-size: var(--small); display: flex; gap: 1.2rem; flex-wrap: wrap;
+}
+
+body.wide header.site .bar, body.wide main { max-width: none; }
+body.wide footer.site { width: calc(100% - 2rem); }
+
+.lede { color: var(--muted); margin-top: 0.8em; }
+.notice { background: var(--bg2); border-left: 3px solid var(--line-strong); padding: 0.4em 0.7em; }
+.banner { background: var(--bg2); border: 1px solid var(--line); padding: 0.5em 0.8em; margin: 0.6em 0; }
+.banner.pending { background: var(--warn-bg); border-color: #e6d3a5; }
+.banner.retracted { background: var(--err-bg); border-color: #e7c2bd; }
+.banner.retracted strong { color: var(--err); }
+.banner .actions { margin-top: 0.4em; display: flex; flex-wrap: wrap; gap: 0.6em; }
+.banner .reason { margin-top: 0.3em; font-style: italic; }
+.banner.returned { background: var(--warn-bg); border-color: #e6d3a5; }
+.banner.returned .reason { margin-bottom: 0.3em; }
+.banner.review details { margin-top: 0.4em; }
+.banner.review textarea { width: 100%; }
+
+/* Forms and buttons */
+input[type=text], input[type=password], input[type=search], input[type=url], input:not([type]), select, textarea {
+  font: inherit; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line-strong); border-radius: 3px; padding: 0.2em 0.4em;
+  /* A select is as wide as its longest option, and a text field as wide as its size attribute:
+     never wider than the container, and free to shrink in a flex row. */
+  max-width: 100%; min-width: 0;
+}
+textarea { width: 100%; line-height: 1.35; resize: vertical; }
+input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--link) 40%, transparent); outline-offset: 0; border-color: var(--link); }
+button, .button {
+  font-family: var(--sans); font-size: var(--small); color: var(--fg); background: var(--bg2);
+  border: 1px solid var(--line-strong); border-radius: 3px; padding: 0.25em 0.75em; cursor: pointer;
+  display: inline-block; line-height: 1.3;
+}
+button:hover, .button:hover { background: var(--bg3); text-decoration: none; }
+button.primary, .button.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+button.primary:hover, .button.primary:hover { opacity: 0.88; }
+button.primary:disabled { opacity: 0.4; cursor: not-allowed; }
+button.danger, .button.danger { color: var(--err); border-color: #d9aaa4; background: var(--bg); }
+button.link { background: none; border: 0; padding: 0; color: var(--link); font: inherit; cursor: pointer; }
+button.link:hover { text-decoration: underline; }
+form.inline { display: inline; }
+.copyable { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; margin: 1em 0; }
+.copyable code { overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.copyable button[hidden] { display: none; }
+.orcid-actions {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+  width: fit-content; max-width: 100%; gap: 0.6em; margin-top: 0.65em;
+}
+.orcid-actions form { display: grid; }
+@media (max-width: 26rem) {
+  .orcid-actions { grid-auto-flow: row; }
+}
+form.stack { display: flex; flex-direction: column; gap: 0.5em; max-width: 42rem; }
+form.stack label, .label { display: flex; flex-direction: column; gap: 0.15em; font-size: var(--small); color: var(--muted); }
+form.stack label > input, form.stack label > select, form.stack label > textarea { color: var(--fg); font-size: 1rem; }
+label.check { display: flex; flex-direction: row; align-items: baseline; gap: 0.35em; color: var(--fg); }
+form.lookups { display: flex; flex-direction: column; align-items: flex-start; gap: 0.45em; margin: 0.8em 0; }
+form.lookups p { margin: 0; }
+form.lookups .risk { color: var(--warn); }
+form.stack label.check { flex-direction: row; font-size: 1rem; color: var(--fg); }
+.cross-lists .cross-row { display: flex; align-items: baseline; gap: 0.6em; }
+.cross-lists select { flex: 1; color: var(--fg); font-size: 1rem; }
+.cross-lists button.link { font-size: var(--small); }
+.cross-add { display: flex; }
+.cross-add select { color: var(--muted); }
+.row { display: flex; gap: 0.6em; flex-wrap: wrap; align-items: end; }
+.row > .grow, label.grow { flex: 1 1 12rem; }
+.row > * { min-width: 0; }
+form.filters { display: flex; flex-wrap: wrap; gap: 0.5em 0.7em; align-items: baseline; margin: 0.4em 0 0.6em; font-size: var(--small); }
+form.filters select { max-width: 15rem; }
+form.filters input.grow { flex: 1 1 9rem; }
+/* A menu that shows a short label when closed (widgets::category_select):
+   the real select lies transparent over a copy showing the label. */
+.short-select { position: relative; display: inline-block; }
+.short-select select:not(.shown) { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; opacity: 0; cursor: pointer; }
+.short-select select.shown { pointer-events: none; }
+.short-select:has(select:not(.shown):focus-visible) select.shown { outline: 2px solid color-mix(in srgb, var(--link) 40%, transparent); border-color: var(--link); }
+p.msc-filter { margin: -0.2em 0 0.6em; }
+/* "+ Add …", "Edit" and similar: a small button that opens a form in a box;
+   the box's own Cancel closes it again (app.js). */
+details.add-item { margin: 0.5em 0 0; }
+details.add-item > summary { list-style: none; }
+details.add-item > summary::-webkit-details-marker { display: none; }
+details.add-item[open] > summary { display: none; }
+.add-box { display: flex; flex-direction: column; gap: 0.5em; padding: 0.6em 0.8em 0.8em; background: var(--bg2); border-radius: 4px; }
+.add-box .add-title { margin: 0; font-family: var(--sans); font-size: var(--small); font-weight: 600; }
+.form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em; }
+/* The Edit page: one form, saved as a whole at its end. */
+form.edit > section { display: flex; flex-direction: column; gap: 0.5em; margin: 0.9em 0 0.3em; }
+form.edit > .form-actions { margin-top: 0.8em; padding-top: 0.9em; border-top: 1px solid var(--line); }
+ul.edit-items { list-style: none; margin: 0; padding: 0; }
+ul.edit-items > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4em 1em; padding: 0.35em 0; border-bottom: 1px solid var(--line); }
+ul.edit-items > li:first-child { border-top: 1px solid var(--line); }
+ul.edit-items .item { flex: 1; min-width: 0; }
+ul.edit-items .item li { margin: 0; }
+form.stack label.check.remove, ul.edit-items > li > .fixed { flex: none; font-size: var(--small); color: var(--muted); }
+/* "Edit" sits beside "Remove"; its open box takes a line of its own below the item. */
+ul.edit-items details.edit-item { flex: none; margin: 0; }
+ul.edit-items details.edit-item > summary { padding: 0.1em 0.6em; }
+ul.edit-items details.edit-item[open] { order: 1; flex-basis: 100%; margin-bottom: 0.3em; }
+form.edit p.hint { margin: 0; }
+ul.edit-items > li:has(.remove input:checked) .item { opacity: 0.45; text-decoration: line-through; }
+.settings section.retract { margin-top: 2.6em; }
+
+nav.tabs { display: flex; gap: 0.2em 1em; flex-wrap: wrap; font-family: var(--sans); font-size: var(--small); border-bottom: 1px solid var(--line); margin: 0.4em 0 0.6em; }
+nav.tabs a { padding: 0.25em 0; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+nav.tabs a.active { color: var(--fg); border-bottom-color: var(--fg); }
+nav.tabs a:hover { text-decoration: none; color: var(--fg); }
+nav.tabs .sep { color: var(--line-strong); }
+nav.pager { display: flex; flex-wrap: wrap; gap: 0.3em 1em; justify-content: center; font-size: var(--small); margin: 1em 0; }
+
+/* Listing entries */
+a.cat { color: var(--muted); }
+a.cat.primary { color: var(--fg); font-weight: 600; }
+.collab { color: var(--fg); font-style: italic; }
+.retracted-mark { color: var(--err); }
+/* Identifiers (announcement IDs, ORCID iDs, category codes): tabular figures. */
+.id, .pid { font-variant-numeric: tabular-nums; }
+a.pid { color: var(--muted); }
+
+ul.compact { list-style: none; padding: 0; margin: 0.3em 0; }
+ul.compact li { margin: 0.55em 0; line-height: 1.4; }
+ul.catlist { columns: 2 22rem; list-style: none; padding: 0; margin: 0; }
+ul.catlist li { break-inside: avoid; margin: 0.08em 0; }
+
+/* Entries are separated by space only, as on arXiv, and as wide as their text, so the star
+   at the end of the first line sits by the title and abstract rather than at the page edge. */
+/* Autocomplete list under a field (app.js). */
+.suggest { position: absolute; z-index: 30; margin: 0; padding: 0.2em 0; list-style: none; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 4px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1); font-family: var(--sans); font-size: var(--small); max-height: 19em; overflow-y: auto; max-width: min(32rem, calc(100vw - 8px)); }
+.suggest li { display: flex; justify-content: space-between; align-items: baseline; gap: 1.2em; padding: 0.3em 0.7em; cursor: pointer; }
+.suggest .hint { color: var(--muted); white-space: nowrap; }
+.suggest li[aria-selected="true"], .suggest li:hover { background: var(--bg3); }
+/* MSC2020: the code, then its (long) name, wrapping. */
+.suggest-msc li, .suggest-msc-filter li { justify-content: flex-start; gap: 0.8em; }
+.suggest-msc .label, .suggest-msc-filter .label { flex: none; min-width: 3.4em; font-variant-numeric: tabular-nums; }
+.suggest-msc .hint, .suggest-msc-filter .hint { white-space: normal; }
+
+/* Listing pages (home, feed, search, author): one reading column, so tabs,
+   filters and items end at the same edge, close to the text. */
+.page-head .head-link { font-family: var(--sans); font-size: var(--small); margin-bottom: 0.6em; }
+article.item { margin: 0 0 1.35em; }
+article.item .meta { display: flex; align-items: baseline; gap: 0.5em; font-size: var(--small); color: var(--muted); }
+article.item .meta .tags { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15em 0.5em; }
+.listing h3.day { font-size: 0.85rem; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 0.2em; margin: 1.4em 0 0.3em; }
+.listing .page-head + h3.day { margin-top: 0.6em; }
+article.item h3.title { font-size: 1rem; margin: 0.15em 0 0.05em; font-weight: 600; }
+article.item h3.title a { color: var(--fg); }
+/* Abstract preview: two lines, its paragraphs run together; app.js adds "more" when cut off.
+   Expanded, the abstract gets its paragraphs back and the normal text colour. */
+.abstract-preview {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  position: relative; margin-top: 0.2em; font-size: var(--small); line-height: 1.45; color: var(--muted);
+}
+.abstract-preview > *, .abstract-preview li { display: inline; margin: 0; padding: 0; }
+.abstract-preview math[display="block"] { display: inline math; }
+.abstract-preview.cut:not(.open) { cursor: pointer; }
+.abstract-preview .more {
+  position: absolute; right: 0; bottom: 0; padding-left: 2.5em;
+  background: linear-gradient(to right, transparent, var(--bg) 2em);
+}
+/* flow-root contains the floated "less" below. */
+.abstract-preview.open { display: flow-root; color: var(--fg); }
+.abstract-preview.open > *, .abstract-preview.open li, .abstract-preview.open math[display="block"] { display: revert; }
+/* Switching a single paragraph to block layout can round text and inline
+   MathML baselines differently in Chrome at fractional page positions. */
+.abstract-preview.open > p:only-child { display: inline; }
+/* Space between paragraphs only, so opening does not move the first line. */
+.abstract-preview.open > * + * { margin-top: 0.4em; }
+/* "less" flush right, like \hfill: on the last line if it fits, else on its own line. */
+.abstract-preview.open .more { position: static; float: right; margin-left: 1em; padding: 0; background: none; }
+
+form.interest { display: inline; }
+.interest-btn { font: inherit; font-size: var(--small); background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; line-height: 1.3; }
+.interest-btn:hover { color: var(--fg); background: none; text-decoration: none; }
+.interest-btn.on { color: var(--fg); }
+/* viewBox is cropped to the outline, so the star sits on the baseline at about the height of the numerals */
+.interest-btn .star { width: 0.8em; height: 0.77em; vertical-align: -0.05em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.interest-btn.on .star { fill: currentColor; }
+
+table.events td { padding: 0.3em 0.8em 0.3em 0; border-bottom: 1px solid var(--line); }
+table.events td.date { white-space: nowrap; }
+table.list td.nowrap { white-space: nowrap; }
+table.list td, table.list th { border-bottom: 1px solid var(--line); padding: 0.3em 0.8em 0.3em 0; }
+table.list tr.failed td { color: var(--err); }
+table.fields th { white-space: nowrap; padding-right: 1em; font-weight: normal; }
+table.fields td, table.fields th { border-bottom: 1px solid var(--line); padding: 0.35em 0.8em 0.35em 0; }
+
+/* Announcement page */
+.paper-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2em 0.6em; font-size: var(--small); color: var(--muted); margin-top: 0.8em; }
+h1.paper-title { margin: 0.25em 0; line-height: 1.25; }
+.paper-dates { margin: 0.2em 0 0.4em; font-size: var(--small); color: var(--muted); }
+/* Under the title: evidence, publications and collaboration in a few short
+   lines. Then the abstract, the text and the details, each after a rule. */
+.paper-summary { margin: 0.45em 0 0; font-size: var(--small); line-height: 1.45; }
+.paper-summary p { margin: 0.1em 0; }
+.paper-summary .lbl { color: var(--muted); }
+.paper-summary .collab-line strong { font-weight: 600; }
+.collab-text { white-space: pre-line; }
+.paper-body { margin-top: 1em; }
+/* The same gap on both sides of the rule, whatever the texts start or end with. */
+section.abstract { padding-bottom: 0.75em; border-bottom: 1px solid var(--line); }
+section.abstract > :last-child { margin-bottom: 0; }
+section.results { padding-top: 0.75em; }
+.paper-more { margin-top: 1.2em; padding-top: 0.75em; border-top: 1px solid var(--line); }
+section.results > :first-child { margin-top: 0; }
+section.abstract h2 { font-size: 1rem; margin: 0 0 0.2em; }
+/* Author headings start at <h2> (`#`), below the title. */
+section.results h3 { font-size: 1.05rem; }
+section.results h4, section.results h5, section.results h6 { font-size: 1rem; font-weight: 600; line-height: 1.3; margin: 1.1em 0 0.4em; }
+section.results table { margin: 0.5em 0; }
+section.results th, section.results td { border-bottom: 1px solid var(--line); padding: 0.2em 1em 0.2em 0; }
+section.results blockquote { margin: 0.5em 0; padding-left: 1em; border-left: 3px solid var(--line); color: var(--muted); }
+figure { margin: 1em 0; text-align: center; }
+figure img { display: block; margin: 0 auto; }
+figcaption { font-size: var(--small); color: var(--muted); margin-top: 0.35em; }
+figcaption .fignum { color: var(--fg); font-weight: 600; }
+.cite-missing, .missing { color: var(--err); font-family: var(--mono); font-size: 1em; }
+p.raw { font-family: var(--mono); color: var(--muted); white-space: pre-wrap; }
+section.refs { margin-top: 1.4em; border-top: 1px solid var(--line); }
+section.refs h2 { font-size: 1rem; }
+/* One label column, as wide as the widest label, shared by all entries. */
+section.refs ol { list-style: none; padding: 0; margin: 0; font-size: var(--small); display: grid; grid-template-columns: max-content 1fr; column-gap: 0.7em; }
+section.refs li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; margin: 0.25em 0; }
+section.refs li .ref-label { color: var(--muted); white-space: nowrap; }
+section.refs li:target { background: var(--warn-bg); }
+.ref-title { font-style: italic; }
+
+/* Facts: each label beside its value. */
+dl.facts { display: grid; grid-template-columns: 6.6em minmax(0, 1fr); gap: 0.45em 0.9em; margin: 0; font-size: var(--small); line-height: 1.4; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; }
+dd.versions .version { white-space: nowrap; }
+dd.versions .current { font-weight: 600; }
+dd.submitted { display: flex; flex-wrap: wrap; column-gap: 0.9em; }
+details.timestamp { flex: 1 1 10em; min-width: 0; }
+details.timestamp > summary { width: fit-content; }
+details.timestamp > summary:hover, details.timestamp > summary:focus-visible { color: var(--fg); }
+ul.msc { list-style: none; margin: 0; padding: 0; }
+ul.msc li { margin: 0 0 0.15em; display: grid; grid-template-columns: 3.3em 1fr; column-gap: 0.4em; }
+ul.evidence, ul.related { list-style: none; padding: 0; margin: 0; }
+ul.evidence li, ul.related li { margin: 0 0 0.35em; }
+ul.evidence li:last-child, ul.related li:last-child { margin-bottom: 0; }
+ul.evidence .desc { color: var(--muted); }
+.kind { color: var(--muted); }
+.kind .part { white-space: nowrap; }
+
+ul.diags { list-style: none; padding: 0; margin: 0 0 0.6em; font-size: var(--small); }
+ul.diags li { padding: 0.2em 0.5em; margin: 0.15em 0; border-left: 3px solid; }
+ul.diags li.error { border-color: var(--err); background: var(--err-bg); }
+ul.diags li.warning { border-color: var(--warn); background: var(--warn-bg); }
+ul.diags .field { font-family: var(--mono); color: var(--muted); margin-right: 0.3em; }
+ul.diags .what { font-weight: 600; }
+p.not-saved { margin: 0.8em 0 0.4em; padding: 0.4em 0.6em; border-left: 3px solid var(--err); background: var(--err-bg); font-family: var(--sans); font-size: var(--small); }
+.add-box ul.diags { margin: 0; }
+/* "Commit and archive ID" in an evidence form: rarely needed, so closed. */
+details.pin > summary { cursor: pointer; font-size: var(--small); color: var(--muted); width: max-content; }
+details.pin > p { margin: 0.3em 0; }
+details.pin .row { display: flex; flex-wrap: wrap; gap: 0.5em; }
+details.pin .row > * { flex: 1 1 12rem; }
+ul.diags li.clickable { cursor: pointer; }
+
+/* Account and other settings pages */
+/* A page heading with an action at the right (account page: Sign out). */
+.page-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.4em 1em; }
+.settings section { margin: 1.4em 0; }
+.settings h2 { margin: 0 0 0.3em; }
+
+/* Editor */
+.editor-head { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4em 1.2em; }
+.editor-head h1 { margin: 0.3em 0; font-size: 1.2rem; }
+.editor-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 0.4em 1em; align-items: baseline; font-size: var(--small); }
+/* Submitting: the confirmations open under the button, over the editor,
+   aligned with the right edge of the page (full width on a phone). */
+details.submit-box > summary { list-style: none; }
+details.submit-box > summary::-webkit-details-marker { display: none; }
+#submit-form {
+  position: absolute; z-index: 20; right: 0; top: 100%; width: min(27rem, 100%); margin-top: 0.3em;
+  display: flex; flex-direction: column; gap: 0.7em; padding: 0.9em 1em;
+  background: var(--bg); border: 1px solid var(--line-strong); border-radius: 4px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.14);
+  font-size: var(--small); line-height: 1.4;
+}
+#submit-form p { margin: 0; }
+#confirms { display: flex; flex-direction: column; gap: 0.55em; }
+#confirms[hidden], #agree[hidden], #confirm-msg[hidden] { display: none; }
+#confirm-msg { color: var(--err); }
+.banner.removal { background: var(--warn-bg); border-color: #e6d3a5; }
+.banner.removal p { margin: 0 0 0.5em; }
+.editor .locked { opacity: 0.45; }
+.removed-note { margin: 0.2em 0 0; font-size: var(--small); color: var(--muted); font-style: italic; }
+.editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+.editor .pane { min-width: 0; }
+.editor .pane.right { margin-left: 0; position: sticky; top: 0.5rem; max-height: calc(100vh - 1rem); overflow: auto; border-left: 1px solid var(--line); padding-left: 1.2rem; }
+.editor .mobile-only { display: none; }
+.editor.js-tabs .tab { display: none; }
+.editor.js-tabs .tab.active { display: block; }
+textarea.code { tab-size: 2; min-height: 60vh; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+.preview h1.paper-title { font-size: 1.2rem; }
+
+.form-grid fieldset { border: 0; margin: 1em 0 0; padding: 0; min-width: 0; }
+.form-grid legend { font-weight: 600; padding: 0; margin-bottom: 0.1em; }
+.form-grid .field { display: flex; flex-direction: column; gap: 0.12em; margin: 0.35em 0; }
+.form-grid .field > span.lbl { font-size: var(--small); color: var(--muted); }
+.form-grid fieldset.single > .field > span.lbl { font-size: 1rem; font-weight: 600; color: var(--fg); }
+.form-grid .field.has-error input, .form-grid .field.has-error textarea, .form-grid .field.has-error select { border-color: var(--err); }
+.form-grid .ferr, .form-grid .fwarn { font-size: var(--small); }
+.form-grid .ferr { color: var(--err); }
+.form-grid .fwarn { color: var(--warn); }
+.form-grid code { font-size: 0.95em; }
+.form-grid .listrow { display: flex; flex-wrap: wrap; gap: 0.3em 0.5em; align-items: flex-end; padding: 0.35em 0.5em 0.45em; background: var(--bg2); border-radius: 3px; margin: 0.3em 0; position: relative; }
+/* Fields share a line and wrap when narrow; wide fields and messages take a line of their own.
+   (A grid with auto-fit columns kept an empty column open once a message spanned it.) */
+.form-grid .listrow .field { margin: 0; flex: 1 1 9rem; min-width: 0; }
+.form-grid .listrow .wide, .form-grid .listrow .msgs { flex: 0 0 100%; }
+.form-grid .listrow .msgs { display: flex; flex-direction: column; }
+.form-grid .listrow .msgs:empty { display: none; }
+.form-grid .listrow .remove { position: absolute; top: 0.15em; right: 0.4em; font-size: var(--small); display: flex; gap: 0.5em; }
+.form-grid [data-section="authors"] input[readonly] { background: transparent; border-color: transparent; padding-left: 0; }
+.form-grid .add { margin-top: 0.2em; }
+.form-grid .top-msgs { display: flex; flex-direction: column; margin: 0.3em 0; }
+/* Markdown and LaTeX share the source font. */
+.form-grid textarea.md, .form-grid .macro-row input { font-family: var(--mono); }
+.form-grid textarea.body { min-height: 22rem; }
+.form-grid .counter { font-size: var(--small); color: var(--muted); text-align: right; }
+.form-grid .counter.over { color: var(--err); }
+.form-grid .stale { background: var(--warn-bg); color: var(--warn); font-size: var(--small); padding: 0.4em 0.6em; margin-bottom: 0.5em; }
+.form-grid .macro-row > .field:first-child { flex: 0 0 8rem; }
+.form-grid details.more { margin-top: 1.2em; }
+.form-grid details.more > summary { color: var(--muted); }
+.figlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.6em; margin-top: 0.6em; }
+.figlist .fig { border: 1px solid var(--line); border-radius: 3px; padding: 0.4em; font-size: var(--small); }
+.figlist .fig img { display: block; max-height: 7rem; margin: 0 auto 0.3em; }
+.figlist .fig code { word-break: break-all; }
+#save-status { font-size: var(--small); }
+#save-status.error { color: var(--err); }
+
+.mock-orcid .id { white-space: nowrap; }
+
+@media (max-width: 1000px) {
+  .editor { grid-template-columns: 1fr; }
+  .editor .pane.right { position: static; max-height: none; border-left: 0; padding-left: 0; }
+  .editor.js-tabs .pane.right { display: none; }
+  .editor.js-tabs .pane.right.active { display: block; }
+  .editor.js-tabs.show-preview .pane.left .tab { display: none; }
+  .editor .mobile-only { display: inline; }
+}
+@media (max-width: 860px) {
+  html { font-size: 15px; }
+  header.site .bar { gap: 0.5rem 1rem; }
+  header.site form.search { margin-left: 0; width: 100%; }
+  header.site form.search input { width: 100%; }
+  h1.paper-title { font-size: 1.35rem; }
+}
+/* Phones: tables of label and text become one column. */
+@media (max-width: 520px) {
+  table.fields, table.fields tbody, table.fields tr, table.fields th, table.fields td { display: block; }
+  table.fields th { border-bottom: 0; padding-bottom: 0; white-space: normal; }
+  /* Updates: the date above each entry, so titles get the full width. */
+  table.events, table.events tbody, table.events tr, table.events td { display: block; }
+  table.events tr { border-bottom: 1px solid var(--line); padding: 0.3em 0; }
+  table.events td { border-bottom: 0; padding: 0; }
+}
+
+@media print {
+  .abstract-preview { display: block; color: var(--fg); }
+  .abstract-preview .more { display: none; }
+}
+
+/* Center the 16px icon on the full-height digits in the iD. */
+.orcid-icon { vertical-align: -2px; vertical-align: calc(0.5cap - 8px); }
+.orcid-link { white-space: nowrap; }

@@ -1,0 +1,32 @@
+Verifying a prepaper receipt
+
+DFN timestamps receipt.txt, including the submission details and the
+checksums of the listed files. The signed time may be later than the
+submission time. DFN does not verify authorship or the submission date.
+
+Extract the ZIP into an empty directory. Run these commands from the
+directory containing receipt.txt, using OpenSSL 3 or newer.
+
+1. Check the certificate
+
+Obtain the DFN-Verein Community Root CA 2022 independently from
+https://doku.tid.dfn.de/de:dfnpki:dfnpki_root_certs
+Compare its SHA-256 fingerprint with the output of this command.
+
+openssl x509 -in proof/dfn-root.pem -noout -fingerprint -sha256
+
+2. Verify the timestamp and read the signed time
+
+openssl ts -verify -data receipt.txt -in proof/timestamp.tsr -CAfile proof/dfn-root.pem
+openssl ts -reply -in proof/timestamp.tsr -text
+
+Look for “Verification: OK” and the “Time stamp” field. If the certificate
+chain has expired or changed, consult DFN about historical trust.
+
+3. Check the files
+
+sha256sum -c receipt.txt
+
+On macOS use shasum -a 256 -c receipt.txt instead.
+Check that source.md, references.bib and every figure are listed and pass.
+Only the files listed in receipt.txt are covered by its checksums.

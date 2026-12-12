@@ -1,0 +1,41 @@
+# Rust build and test output
+/target/
+/debug/
+**/*.rs.bk
+*.pdb
+**/mutants.out*/
+rustc-ice-*.txt
+
+# Local configuration and credentials
+/prepaper.toml
+/dev.toml
+/*.local.toml
+.env
+.env.*
+*.env
+!.env.example
+*.key
+*.pem
+!/src/timestamp/dfn-root.pem
+*.p12
+*.pfx
+
+# SQLite databases, journals and backups
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+/backups/
+
+# Site-specific deployment files and private notes
+/deploy/
+/.cargo/config.toml
+/.private/
+
+# Browser traces and editor files
+/output/
+/.playwright-cli/
+.DS_Store
+.idea/

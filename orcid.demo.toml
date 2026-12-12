@@ -1,0 +1,7 @@
+# Local simulation only. Run with --features orcid-linking.
+mode = "dev"
+seed_demo_data = true
+database = "prepaper-orcid-demo.sqlite3"
+
+[orcid]
+enabled = true

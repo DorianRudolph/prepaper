@@ -1,0 +1,47 @@
+# Copy to prepaper.toml and replace the example values before starting the server.
+# Keep the completed file private.
+
+mode = "prod"                      # "dev" (default) or "prod"
+bind = "127.0.0.1:3000"
+base_url = "https://prepaper.example.org" # public URL; https is required in prod
+database = "prepaper.sqlite3"             # use an absolute path for a service
+seed_demo_data = false             # dev only
+dfn_timestamps = false             # enable for eligible noncommercial deployments with OpenSSL 3+
+contact_email = "admin@example.org" # shown on the About page for authorship disputes; default: none
+source_url = "https://github.com/DorianRudolph/prepaper" # linked in the footer; "" hides the link
+# The site's operator, shown on the legal notice (Impressum) and as the
+# controller on the privacy page. Required in prod.
+[legal]
+name = "Erika Mustermann"
+address = ["Musterstraße 1", "12345 Musterstadt", "Germany"]
+email = ""   # default: contact_email
+phone = ""   # optional
+
+# Requires a build with --features orcid-linking. When enabled, new accounts
+# can opt in without a separate grant. Public display is off by default.
+[orcid]
+enabled = false
+client_id = ""
+client_secret = ""
+
+[limits]
+figure_bytes = 1048576             # per figure, after metadata stripping
+figures_per_announcement = 20
+abstract_chars = 2000              # counted with LaTeX control sequences as 1
+abstract_raw_chars = 6000          # hard cap on the abstract source
+title_chars = 300
+body_chars = 100000
+bib_bytes = 262144
+authors = 100
+keywords = 12
+macros = 200
+
+[announce]
+times_utc = ["00:00"]
+weekdays = ["tue", "wed", "thu", "fri", "sat"]
+cutoff_hours = 15                  # 09:00 UTC on the preceding day
+review = true                      # true: announce only submissions an administrator approved on /admin
+
+[retention]
+session_days = 30
+activity_days = 365

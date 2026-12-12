@@ -1,0 +1,52 @@
+[package]
+name = "prepaper"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "A registry for announcing research results before the paper is written"
+
+[features]
+default = []
+orcid-linking = ["reqwest/form", "reqwest/json"]
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", features = ["multipart", "macros"] }
+axum-extra = { version = "0.12", features = ["cookie"] }
+base64 = "0.22"
+biblatex = "0.12"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive"] }
+getrandom = "0.3"
+hex = "0.4"
+indexmap = { version = "2", features = ["serde"] }
+maud = "0.27"
+math-core = "0.9"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+r2d2 = "0.8"
+r2d2_sqlite = "0.38"
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+ring = "0.17"
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml_ng = "0.10"
+sha2 = "0.11"
+svg-hush = "0.9"
+time = "0.3"
+thiserror = "2"
+tempfile = "3"
+zip = { version = "9", default-features = false }
+tokio = { version = "1", features = ["full"] }
+toml = "1"
+tower = "0.5"
+tower-http = { version = "0.7", features = ["trace", "compression-gzip", "limit"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unicode-normalization = "0.1"
+url = "2"
+
+[profile.dev.package."*"]
+opt-level = 2
