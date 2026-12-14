@@ -303,7 +303,7 @@ fn privacy_notice(cfg: &crate::config::Config) -> maud::Markup {
             h1 { "Privacy at prepaper" }
             p {
                 "You can read prepaper without an account. You can register with an invitation or a co-author link. "
-                "We ask for a username, display name and password. We don’t require an email address or an ORCID iD."
+                "Choose a username, a display name and either a passkey or a password. We don’t require an email address or an ORCID iD."
             }
             p {
                 strong { "What becomes public? " }
@@ -349,6 +349,10 @@ fn privacy_notice(cfg: &crate::config::Config) -> maud::Markup {
                 "your tab saves the code in session storage until you return to the link page or close the tab."
             }
             p {
+                "To offer passkey sign-in, including browser autofill, we use a temporary " code { "pp_passkey" }
+                " cookie. It ties a passkey request to your browser and expires after five minutes."
+            }
+            p {
                 "We use this storage to provide the sign-in, invitation and claim features you request (§ 25(2) no. 2 TDDDG). "
                 "The prepaper app sets no advertising or analytics cookies."
             }
@@ -363,17 +367,28 @@ fn privacy_notice(cfg: &crate::config::Config) -> maud::Markup {
             h2 #account { "Your account" }
             p {
                 "Your username is private. We assign a permanent researcher ID and store your display name, "
-                "account permissions, sign-in times and feed preferences. We store a salted hash of your password "
+                "account permissions, sign-in times and feed preferences. We store a salted hash of your password if you set one, "
                 "and hashes of your recovery code and session tokens. Other readers see only the total number of interest marks on each announcement."
             }
             p {
+                "For each passkey, we store its public key, identifiers, name, creation and last-use times, and technical details needed to verify sign-ins. "
+                "Your device or password manager uses your username to identify the passkey. It holds the private key and may sync it across devices. We never receive your fingerprint, face scan or device PIN. "
+                "You can manage passkeys in Account. Removing a passkey here disconnects it from prepaper. You can delete the saved copy in your password manager."
+            }
+            p {
                 "We use these details to provide your account and its features (Article 6(1)(b) GDPR). "
-                "Invitation and co-author links work once within 48 hours. "
+                "Invitation and co-author links can be used once and are valid for up to " (crate::local_accounts::LINK_LIFETIME_DAYS) " days. "
                 "We store a hash of the code, its expiry, who issued it and, for claims, the version and byline it covers."
             }
             p {
                 "To protect accounts, we count sign-in attempts by a hash of the username in one-minute intervals. "
                 "We keep a private history of sign-ins, submissions and corrections for " (r.activity_days) " days (Article 6(1)(f) GDPR)."
+            }
+            p {
+                strong { "Optional contact email. " }
+                "With your consent (Article 6(1)(a) GDPR), we store your address and when you saved it so the operator can contact you about your account or submissions. "
+                "We keep the address private. We don’t verify it or use it for sign-in or account recovery. "
+                "You can change it or withdraw consent by removing it in " a href="/account/contact-email" { "Account → Contact email" } "."
             }
 
             h2 #announcements { "From draft to publication" }
@@ -482,7 +497,7 @@ fn privacy_notice(cfg: &crate::config::Config) -> maud::Markup {
                 "(Article 6(1)(f) GDPR). That’s why we normally keep these credits with the announcement, including for people who never registered or have deleted their account."
             }
             p {
-                "You can discard drafts individually. Deleting your account removes your credentials, drafts, sessions, activity history, "
+                "You can discard drafts individually. Deleting your account removes your credentials, contact email, drafts, sessions, activity history, "
                 "interest marks and ORCID connection from the live database. It withdraws any pending versions you submitted. "
                 "We detach your researcher ID from your account. Your public author page continues to link your publication credits to one another."
             }
@@ -611,8 +626,9 @@ pub async fn licenses(State(st): State<AppState>, MaybeUser(s): MaybeUser) -> Ht
             p {
                 "The prepaper software is released under the " a href=(super::assets::url("LICENSE.txt")) { "MIT License" }
                 @if let Some(url) = layout::source_url() { " (" a href=(url) { "source code" } ")" }
-                ". On the server it uses open-source Rust libraries under permissive licenses "
-                "(MIT, Apache 2.0, BSD, ISC, Zlib and the Unicode License)."
+                ". The server uses open-source Rust libraries, including "
+                a href="https://github.com/kanidm/webauthn-rs" { "webauthn-rs" }
+                " under the Mozilla Public License 2.0."
             }
             h2 { "Fonts" }
             p {

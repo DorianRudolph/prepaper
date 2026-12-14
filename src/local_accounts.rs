@@ -12,7 +12,8 @@ use crate::db;
 use crate::error::{AppError, AppResult};
 use crate::util;
 
-pub const LINK_LIFETIME: i64 = 48 * 3600;
+pub const LINK_LIFETIME_DAYS: i64 = 7;
+pub const LINK_LIFETIME: i64 = LINK_LIFETIME_DAYS * 86_400;
 
 pub fn secret_hash(secret: &str) -> String {
     util::sha256_hex(secret.as_bytes())
@@ -23,8 +24,26 @@ pub fn username(input: &str) -> Option<String> {
     ((3..=32).contains(&name.len())
         && name
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')))
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.')))
     .then(|| name.to_ascii_lowercase())
+}
+
+// Private, unverified contact details. Never look up an account by address.
+pub fn contact_email(c: &Connection, uid: i64) -> rusqlite::Result<Option<String>> {
+    c.query_row("SELECT email FROM contact_emails WHERE user_id = ?1", [uid], |r| r.get(0)).optional()
+}
+
+pub fn set_contact_email(tx: &rusqlite::Transaction<'_>, uid: i64, email: Option<&str>) -> rusqlite::Result<()> {
+    if let Some(email) = email {
+        tx.execute(
+            "INSERT INTO contact_emails (user_id, email, saved_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(user_id) DO UPDATE SET email = excluded.email, saved_at = excluded.saved_at",
+            params![uid, email, db::now()],
+        )?;
+    } else {
+        tx.execute("DELETE FROM contact_emails WHERE user_id = ?1", [uid])?;
+    }
+    Ok(())
 }
 
 pub type Salt = [u8; 16];
@@ -46,6 +65,10 @@ pub fn password_hash(password: &str) -> (Salt, PasswordHash) {
 }
 
 pub fn password_matches(password: &str, salt: &[u8], hash: &[u8]) -> bool {
+    // Passkey-only accounts have no password hash.
+    if hash.len() != 32 || salt.len() != 16 {
+        return false;
+    }
     pbkdf2::verify(
         pbkdf2::PBKDF2_HMAC_SHA256,
         PASSWORD_ROUNDS,
@@ -215,7 +238,7 @@ pub fn register(
     token_hash: &str,
     username: &str,
     name: &str,
-    credentials: &(Salt, PasswordHash),
+    credentials: Option<&(Salt, PasswordHash)>,
     at: i64,
 ) -> AppResult<(i64, String)> {
     consume_invite(tx, token_hash, at)?;
@@ -227,7 +250,7 @@ pub fn register_coauthor(
     tx: &rusqlite::Transaction<'_>,
     username: &str,
     name: &str,
-    credentials: &(Salt, PasswordHash),
+    credentials: Option<&(Salt, PasswordHash)>,
     at: i64,
 ) -> AppResult<(i64, String)> {
     create_account(tx, username, name, credentials, at, false)
@@ -237,7 +260,7 @@ fn create_account(
     tx: &rusqlite::Transaction<'_>,
     username: &str,
     name: &str,
-    credentials: &(Salt, PasswordHash),
+    credentials: Option<&(Salt, PasswordHash)>,
     at: i64,
     endorsed: bool,
 ) -> AppResult<(i64, String)> {
@@ -257,8 +280,8 @@ fn create_account(
         params![
             uid,
             username,
-            credentials.0.as_slice(),
-            credentials.1.as_slice(),
+            credentials.map_or(&[][..], |v| v.0.as_slice()),
+            credentials.map_or(&[][..], |v| v.1.as_slice()),
             secret_hash(&recovery)
         ],
     )? != 1
@@ -306,37 +329,19 @@ pub fn reset_password(
         .optional()?
         .ok_or_else(invalid_recovery)?;
     tx.execute("DELETE FROM sessions WHERE user_id = ?1", [uid])?;
+    tx.execute("DELETE FROM passkeys WHERE user_id = ?1", [uid])?;
     db::activity(tx, uid, "password_reset", "")?;
     Ok(replacement)
 }
 
-pub fn replace_recovery_code(c: &mut Connection, uid: i64, password: &str) -> AppResult<String> {
-    let (salt, expected, previous_hash): (Vec<u8>, Vec<u8>, Option<String>) = c
-        .query_row(
-            "SELECT salt, password_hash, recovery_hash FROM local_accounts WHERE user_id = ?1",
-            [uid],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
-        .optional()?
-        .ok_or(AppError::NotFound)?;
-    if !password_matches(password, &salt, &expected) {
-        return Err(AppError::forbidden("The password did not match."));
-    }
-
-    let tx = db::write_tx(c)?;
+/// The caller has just verified a password or passkey in this transaction.
+pub fn replace_recovery_code(tx: &rusqlite::Transaction<'_>, uid: i64) -> AppResult<String> {
     let code = util::random_token();
-    if tx.execute(
-        "UPDATE local_accounts SET recovery_hash = ?4, recovery_expires_at = NULL
-         WHERE user_id = ?1 AND password_hash = ?2 AND recovery_hash IS ?3",
-        params![uid, expected, previous_hash, secret_hash(&code)],
-    )? != 1
-    {
-        return Err(AppError::Conflict(
-            "Your account credentials changed. Please start again.".into(),
-        ));
-    }
-    db::activity(&tx, uid, "recovery_code_replaced", "")?;
-    tx.commit()?;
+    tx.execute(
+        "UPDATE local_accounts SET recovery_hash = ?2, recovery_expires_at = NULL WHERE user_id = ?1",
+        params![uid, secret_hash(&code)],
+    )?;
+    db::activity(tx, uid, "recovery_code_replaced", "")?;
     Ok(code)
 }
 
@@ -364,22 +369,34 @@ mod tests {
 
     fn attempt(c: &mut Connection, hash: &str, name: &str, at: i64) -> AppResult<i64> {
         let tx = db::write_tx(c)?;
-        let (uid, _) = register(&tx, hash, name, name, &([0; 16], [1; 32]), at)?;
+        let (uid, _) = register(&tx, hash, name, name, Some(&([0; 16], [1; 32])), at)?;
         tx.commit()?;
         Ok(uid)
     }
 
     #[test]
-    fn invite_expires_at_48_hours_and_cannot_be_reused() {
+    fn username_format() {
+        assert_eq!(username(" First.Last "), Some("first.last".into()));
+        assert!(username("abc_1.2-3").is_some());
+        assert!(username(&"a".repeat(32)).is_some());
+        for invalid in ["ab", "a b", "a@b", "a/b", "abc!", &"a".repeat(33)] {
+            assert!(username(invalid).is_none());
+        }
+    }
+
+    #[test]
+    fn invite_expires_after_one_week_and_cannot_be_reused() {
         let mut c = Connection::open_in_memory().unwrap();
         db::initialize_schema(&mut c).unwrap();
         let issued = 100;
         let hash = secret_hash(&issue_invite(&c, None, issued).unwrap());
-        assert!(invite_valid(&c, &hash, issued + LINK_LIFETIME - 1).unwrap());
-        assert!(attempt(&mut c, &hash, "first", issued + LINK_LIFETIME).is_err());
+        let expires = issued + 7 * 24 * 3600;
+        assert!(invite_valid(&c, &hash, expires - 1).unwrap());
+        assert!(!invite_valid(&c, &hash, expires).unwrap());
+        assert!(attempt(&mut c, &hash, "first", expires).is_err());
         let hash = secret_hash(&issue_invite(&c, None, issued).unwrap());
-        attempt(&mut c, &hash, "first", issued + LINK_LIFETIME - 1).unwrap();
-        assert!(attempt(&mut c, &hash, "second", issued + LINK_LIFETIME - 1).is_err());
+        attempt(&mut c, &hash, "first", expires - 1).unwrap();
+        assert!(attempt(&mut c, &hash, "second", expires - 1).is_err());
     }
 
     #[test]
@@ -420,7 +437,7 @@ mod tests {
     }
 
     #[test]
-    fn a_recovery_code_rotates_credentials_and_revokes_only_that_accounts_sessions() {
+    fn a_recovery_code_revokes_only_that_accounts_passkeys_and_sessions() {
         let mut c = Connection::open_in_memory().unwrap();
         db::initialize_schema(&mut c).unwrap();
         let other_invite = secret_hash(&issue_invite(&c, None, 100).unwrap());
@@ -428,7 +445,7 @@ mod tests {
         let invite = secret_hash(&issue_invite(&c, None, 100).unwrap());
         let tx = db::write_tx(&mut c).unwrap();
         let (uid, code) =
-            register(&tx, &invite, "alice", "Alice", &([0; 16], [1; 32]), 100).unwrap();
+            register(&tx, &invite, "alice", "Alice", Some(&([0; 16], [1; 32])), 100).unwrap();
         tx.commit().unwrap();
         let hash = secret_hash(&code);
         let stored: String = c
@@ -446,6 +463,10 @@ mod tests {
             ).unwrap();
         }
 
+        for user in [uid, other] {
+            c.execute("INSERT INTO passkeys (user_id,user_handle,credential_id,credential,label,created_at)
+                       VALUES (?1,randomblob(16),randomblob(32),'{}','Test key',100)", [user]).unwrap();
+        }
         assert!(!recovery_valid(&c, "other", &hash, 100).unwrap());
         let tx = db::write_tx(&mut c).unwrap();
         let replacement = reset_password(&tx, "alice", &hash, &([2; 16], [3; 32]), 100).unwrap();
@@ -471,6 +492,8 @@ mod tests {
             .query_row("SELECT user_id FROM sessions", [], |r| r.get(0))
             .unwrap();
         assert_eq!(active, other);
+        assert_eq!(c.query_row("SELECT user_id FROM passkeys", [], |r| r.get::<_, i64>(0)).unwrap(), other);
+        assert_eq!(c.query_row("SELECT COUNT(*) FROM passkeys", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
     }
 
     #[test]
@@ -480,7 +503,7 @@ mod tests {
         let invite = secret_hash(&issue_invite(&c, None, 100).unwrap());
         let tx = db::write_tx(&mut c).unwrap();
         let (uid, original) =
-            register(&tx, &invite, "alice", "Alice", &([0; 16], [1; 32]), 100).unwrap();
+            register(&tx, &invite, "alice", "Alice", Some(&([0; 16], [1; 32])), 100).unwrap();
         tx.commit().unwrap();
         let temporary = secret_hash(&issue_temporary_recovery(&mut c, "alice").unwrap());
         let expires_at: i64 = c

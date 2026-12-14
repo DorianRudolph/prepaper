@@ -223,7 +223,8 @@ impl Config {
             });
         }
         if self.base_url.is_empty() {
-            self.base_url = format!("http://{}", self.bind.replace("0.0.0.0", "127.0.0.1"));
+            let local = self.bind.replace("0.0.0.0", "127.0.0.1");
+            self.base_url = format!("http://{}", if self.is_dev() { local.replace("127.0.0.1", "localhost") } else { local });
         }
         self.base_url = self.base_url.trim_end_matches('/').to_string();
         if self.legal.email.is_empty() {

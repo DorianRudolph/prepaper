@@ -3,12 +3,14 @@ pub mod admin;
 pub mod assets;
 pub mod auth;
 mod cache;
+mod contact_email;
 pub mod editor;
 pub mod layout;
 pub mod listing;
 #[cfg(feature = "orcid-linking")]
 pub mod mock;
 mod orcid_link;
+mod passkeys;
 mod pilot;
 pub mod pages;
 pub mod paper;
@@ -41,6 +43,7 @@ pub struct Inner {
     pub login_limits: crate::local_accounts::LoginLimits,
     pub announce_notify: Notify,
     pub schedule: Schedule,
+    passkeys: passkeys::Passkeys,
 }
 
 #[derive(Clone)]
@@ -62,6 +65,7 @@ impl AppState {
         let schedule = Schedule::parse(&cfg.announce)?;
         layout::set_source_url(&cfg.source_url);
         Ok(AppState(Arc::new(Inner {
+            passkeys: passkeys::Passkeys::new(&cfg)?,
             cfg,
             db,
             http,
@@ -119,6 +123,7 @@ pub fn router(state: AppState) -> Router {
         .route("/logout", post(auth::logout))
         .route("/account", get(account::show))
         .route("/account/profile", post(account::save_profile))
+        .route("/account/contact-email", get(contact_email::settings).post(contact_email::save))
         .route("/account/categories", post(account::save_categories))
         .route("/account/export", get(account::export))
         .route("/account/delete", get(account::delete_page).post(account::delete_account))
@@ -151,6 +156,7 @@ pub fn router(state: AppState) -> Router {
         }
     }
     app.merge(pilot::routes())
+        .merge(passkeys::routes())
         .fallback(pages::not_found)
         .layer(middleware::from_fn(security_headers))
         .layer(CompressionLayer::new())

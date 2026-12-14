@@ -11,7 +11,7 @@ use maud::html;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 
-use super::AppState;
+use super::{AppState, contact_email, passkeys};
 use super::auth::{self, AuthUser, CsrfForm, MaybeUser, NextQuery};
 use super::layout::{self, Ctx, Opts};
 use crate::db::{self, now};
@@ -46,15 +46,22 @@ async fn login_page(
             .await
             .unwrap_or(false);
     layout::page(&Ctx::new(&st, None), "Sign in", html! {
+        (passkeys::script())
         h1 { "Sign in" }
         p { "You can register through an invitation or a co-author link. Everyone can read announcements." }
+        form method="post" action="/passkeys/login" data-key-login hidden {
+            input type="hidden" name="next" value=(next);
+            button.primary type="button" { "Sign in with a passkey" }
+            p.small role="status" data-key-status hidden {}
+            p.small { "Or use your username and password." }
+        }
         form.stack method="post" action="/login" {
             input type="hidden" name="next" value=(next);
-            label { "Username " input name="username" required autocomplete="username" maxlength="32"; }
+            label { "Username " input name="username" required autocomplete="username webauthn" maxlength="32" autocapitalize="none" spellcheck="false"; }
             label { "Password " input type="password" name="password" required autocomplete="current-password"; }
             div { button.primary type="submit" { "Sign in" } }
         }
-        p.small { a href="/reset-password" { "Forgot your password?" } }
+        p.small { a href="/reset-password" { "Lost your passkey or forgot your password?" } }
         @if show_demo {
             p.small { "Demo accounts: " code { "alice" } " (administrator and inviter), " code { "bob" } ", "
                 code { "carol" } " and " code { "dan" } ". Password: " code { (crate::seed::DEMO_PASSWORD) } "." }
@@ -65,8 +72,14 @@ async fn login_page(
 
 /// Browsers send Origin on these form posts. This also protects sign-in
 /// against a third-party page submitting someone else's credentials.
-fn check_origin(st: &AppState, headers: &HeaderMap) -> AppResult<()> {
-    if headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) == Some(st.cfg.base_url.as_str()) {
+pub(super) fn check_origin(st: &AppState, headers: &HeaderMap) -> AppResult<()> {
+    // Existing local bookmarks can still use password forms at the loopback IP.
+    let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
+    if origin == Some(st.cfg.base_url.as_str())
+        || (st.cfg.is_dev() && st.cfg.bind.starts_with("127.0.0.1:")
+            && st.cfg.base_url == format!("http://{}", st.cfg.bind.replace("127.0.0.1", "localhost"))
+            && origin == Some(format!("http://{}", st.cfg.bind).as_str()))
+    {
         Ok(())
     } else {
         Err(AppError::forbidden(
@@ -128,8 +141,10 @@ async fn login(
             "SELECT user_id, salt, password_hash FROM local_accounts WHERE username = ?1", [&username],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         ).optional()?;
-        // Do the same password work for an unknown username.
-        let (uid, salt, expected) = credentials.unwrap_or_else(|| (0, vec![0; 16], vec![0; 32]));
+        // Do the same password work for unknown usernames and passkey-only accounts.
+        let (uid, salt, expected) = credentials
+            .filter(|(_, _, hash)| !hash.is_empty())
+            .unwrap_or_else(|| (0, vec![0; 16], vec![0; 32]));
         if !local::password_matches(&f.password, &salt, &expected) || uid == 0 {
             return Err(bad_login());
         }
@@ -152,16 +167,37 @@ async fn login(
         .into_response())
 }
 
-fn registration_fields(name: &str) -> maud::Markup {
+const USERNAME_HINT: &str = "Use 3–32 characters. Letters (A–Z, a–z), digits, periods, hyphens and underscores are allowed. Include at least one letter or digit.";
+
+pub(super) fn signup_username(value: &str) -> AppResult<String> {
+    // Keep existing usernames usable for sign-in and recovery.
+    local::username(value)
+        .filter(|name| name.bytes().any(|b| b.is_ascii_alphanumeric()))
+        .ok_or_else(|| AppError::bad(format!("Invalid username. {USERNAME_HINT}")))
+}
+
+fn registration_fields(name: &str, coauthor: bool) -> maud::Markup {
     html! {
-        label { "Username " input name="username" required autocomplete="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9_\\-]{3,32}"; }
-        label { "Display name " input name="name" value=(name) required autocomplete="name" maxlength="200"; }
-        label { "Password " input type="password" name="password" required autocomplete="new-password" minlength="12" maxlength="256"; }
-        p.small { "Use at least 12 characters. Your username is private." }
-        p {
-            "After you register, we’ll show you a recovery code. "
-            strong { "Save it somewhere safe." } " You’ll need it to reset your password because we can’t email you a reset link."
+        (passkeys::script())
+        label { "Username "
+            input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="first.last"
+                minlength="3" maxlength="32" pattern=r"(?=.*[A-Za-z0-9])[A-Za-z0-9._\-]{3,32}" title=(USERNAME_HINT) aria-describedby="username-help";
         }
+        div.small.muted #username-help { "Your username is private. " (USERNAME_HINT) }
+        label { "Display name " input name="name" value=(name) required autocomplete="name" maxlength="200"; }
+        @if coauthor {
+            label.check { input type="checkbox" name="confirm" value="yes" required; " This is my byline." }
+        }
+        (contact_email::field(None))
+        div data-key-signup=(if coauthor {"coauthor"} else {"invitation"}) hidden {
+            p { "Use a passkey to sign in with your fingerprint, face, device PIN or security key." }
+            button.primary type="button" { @if coauthor { "Create account and claim byline with a passkey" } @else { "Create account with a passkey" } }
+            p.small role="status" data-key-status hidden {}
+            p { "Or use a password instead." }
+        }
+        label { "Password " input type="password" name="password" required autocomplete="new-password" minlength="12" maxlength="256" aria-describedby="password-help"; }
+        div.small.muted #password-help { "Use 12–256 characters. Spaces are allowed." }
+        p { "After registration, save your recovery code in case you lose access to your account." }
     }
 }
 
@@ -187,7 +223,7 @@ async fn invite_page(State(st): State<AppState>, MaybeUser(s): MaybeUser) -> Htm
                     }
                 }
             } @else {
-                p { "This invitation works once and expires 48 hours after it was created." }
+                p { "Invitations can be used once and are valid for up to " (local::LINK_LIFETIME_DAYS) " days." }
                 h2 { "Already have a prepaper account?" }
                 p {
                     "If you’ve claimed a co-author byline, you already have an account. "
@@ -202,9 +238,9 @@ async fn invite_page(State(st): State<AppState>, MaybeUser(s): MaybeUser) -> Htm
                     form.stack.add-box method="post" action="/invite" {
                         input type="hidden" name="token" data-link-token;
                         p { "Your byline becomes public when an announcement is published." }
-                        (registration_fields(""))
+                        (registration_fields("", false))
                         div.form-actions {
-                            button.primary type="submit" { "Register" }
+                            button.primary type="submit" { "Create account with a password" }
                             button type="button" data-cancel { "Cancel" }
                         }
                     }
@@ -237,10 +273,29 @@ async fn accept_invite(
     Ok(Redirect::to("/account?notice=invitation_accepted"))
 }
 
-#[derive(Clone, Copy)]
-enum Registration {
+#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Registration {
     Invitation,
     Coauthor,
+}
+
+impl Registration {
+    pub(super) fn check_confirmation(self, confirm: Option<&str>) -> AppResult<()> {
+        if self == Self::Coauthor && confirm != Some("yes") {
+            return Err(AppError::bad("Confirm that this is your byline before registering."));
+        }
+        Ok(())
+    }
+
+    pub(super) fn check_link(self, c: &Connection, hash: &str) -> AppResult<()> {
+        match self {
+            Self::Invitation if !local::invite_valid(c, hash, now())? => return Err(local::invalid_invite()),
+            Self::Coauthor => { checked_claim(c, hash)?; }
+            _ => {}
+        }
+        Ok(())
+    }
 }
 
 #[derive(Deserialize)]
@@ -249,7 +304,9 @@ struct RegisterForm {
     confirm: Option<String>,
     username: String,
     name: String,
-    password: String,
+    contact_email: Option<String>,
+    password: Option<String>,
+    passkey: Option<String>,
 }
 
 async fn register(
@@ -266,55 +323,55 @@ async fn register(
             "Sign out before registering another account.",
         ));
     }
-    let username = local::username(&f.username).ok_or_else(|| {
-        AppError::bad("Choose a username of 3–32 letters, digits, hyphens or underscores.")
-    })?;
+    let username = signup_username(&f.username)?;
     let name = super::account::validated_name(&f.name)?;
-    check_new_password(&f.password)?;
-    if matches!(via, Registration::Coauthor) && f.confirm.as_deref() != Some("yes") {
-        return Err(AppError::bad("Confirm that this is your byline before registering."));
-    }
+    let email = contact_email::validate(f.contact_email.as_deref().unwrap_or_default())?;
+    via.check_confirmation(f.confirm.as_deref())?;
     let link_hash = local::secret_hash(&f.token);
+    let key = match (&f.password, &f.passkey) {
+        (Some(password), None) => { check_new_password(password)?; None }
+        (None, Some(payload)) => Some(passkeys::signup(&st, &jar, via, &link_hash, &username, payload)?),
+        _ => return Err(AppError::bad("Choose either a passkey or a password.")),
+    };
     let Ok(permit) = st.login_limits.hashes.clone().try_acquire_owned() else {
         return Ok(limited());
     };
     let token = util::random_token();
     let hash = auth::token_hash(&token);
     let days = st.cfg.retention.session_days;
-    let (recovery, paper) = db::run(&st.db, move |c| {
+    let (recovery, paper, username) = db::run(&st.db, move |c| {
         let _permit = permit;
         // Reject invalid links before hashing a password, then recheck under the write lock.
-        match via {
-            Registration::Invitation => {
-                if !local::invite_valid(c, &link_hash, now())? {
-                    return Err(local::invalid_invite());
-                }
-            }
-            Registration::Coauthor => { checked_claim(c, &link_hash)?; }
-        }
-        let credentials = local::password_hash(&f.password);
+        via.check_link(c, &link_hash)?;
+        let credentials = f.password.as_deref().map(local::password_hash);
         let tx = db::write_tx(c)?;
         let (uid, recovery, paper) = match via {
             Registration::Invitation => {
-                let (uid, code) = local::register(&tx, &link_hash, &username, &name, &credentials, now())?;
+                let (uid, code) = local::register(&tx, &link_hash, &username, &name, credentials.as_ref(), now())?;
                 (uid, code, None)
             }
             Registration::Coauthor => {
                 let claim = checked_claim(&tx, &link_hash)?;
-                let (uid, code) = local::register_coauthor(&tx, &username, &name, &credentials, now())?;
+                let (uid, code) = local::register_coauthor(&tx, &username, &name, credentials.as_ref(), now())?;
                 redeem_claim(&tx, &claim, &link_hash, uid)?;
                 (uid, code, Some(claim.public_id))
             }
         };
+        if let Some(key) = key {
+            key.insert(&tx, uid, "First passkey")?;
+        }
+        if email.is_some() {
+            local::set_contact_email(&tx, uid, email.as_deref())?;
+        }
         auth::store_session(&tx, uid, &hash, None, days)?;
         tx.commit()?;
-        Ok((recovery, paper))
+        Ok((recovery, paper, username))
     }).await?;
     let ctx = Ctx::new(&st, None);
     let page = match paper {
-        Some(id) => recovery_saved(&ctx, &recovery, &format!("/p/{id}"), "Go to your announcement",
+        Some(id) => recovery_saved(&ctx, &username, &recovery, &format!("/p/{id}"), "Go to your announcement",
             "Your account is ready and your byline is linked. You can now manage this announcement."),
-        None => recovery_saved(&ctx, &recovery, "/account", "Continue to your account", "Your account is ready."),
+        None => recovery_saved(&ctx, &username, &recovery, "/account", "Continue to your account", "Your account is ready."),
     };
     Ok((jar.add(auth::session_cookie(&st, token, days)), page).into_response())
 }
@@ -337,7 +394,7 @@ fn copyable(id: &str, text: &str, label: &str) -> maud::Markup {
     }
 }
 
-fn recovery_saved(ctx: &Ctx, code: &str, next: &str, action: &str, status: &str) -> Html<String> {
+fn recovery_saved(ctx: &Ctx, username: &str, code: &str, next: &str, action: &str, status: &str) -> Html<String> {
     layout::page_with(
         ctx,
         "Save your recovery code",
@@ -348,8 +405,8 @@ fn recovery_saved(ctx: &Ctx, code: &str, next: &str, action: &str, status: &str)
         html! {
             h1 { "Save your recovery code" }
             p { (status) }
-            p { strong { "Save this code before leaving this page. " } "We show it only once and can’t email you a copy. Keep it somewhere safe, such as a password manager, along with your username and password." }
-            p { "If you forget your password, enter your username and this code to choose a new one. The code works once." }
+            p { "If you lose access, you can use this code with your username " code translate="no" { (username) } " to set a new password." }
+            p { strong { "We show this code only once. " } "Keep it somewhere you can access if you lose your device." }
             (copyable("recovery-code", code, "Copy code"))
             p { a.button.primary href=(next) { (action) } }
         },
@@ -366,11 +423,11 @@ async fn reset_page(State(st): State<AppState>, MaybeUser(s): MaybeUser) -> Html
         },
         html! {
             h1 { "Reset your password" }
-            p { "Prepaper can’t email you a reset link. Enter your username and recovery code to choose a new password. This signs your account out on every device." }
+            p { "Enter your username and recovery code to set a password. This removes all passkeys from your account and signs you out on every device." }
             form.stack method="post" action="/reset-password" {
                 label { "Username " input name="username" required autocomplete="username" maxlength="32"; }
                 label { "Recovery code " input type="password" name="code" required autocomplete="off" spellcheck="false"; }
-                label { "New password " input type="password" name="password" required autocomplete="new-password" minlength="12" maxlength="256"; }
+                label { "New password (12–256 characters) " input type="password" name="password" required autocomplete="new-password" minlength="12" maxlength="256"; }
                 div { button.primary type="submit" { "Reset password" } }
             }
             p.small {
@@ -414,7 +471,7 @@ async fn reset_password(
         return Ok(limited());
     };
     let code_hash = local::secret_hash(code);
-    let replacement = db::run(&st.db, move |c| {
+    let (replacement, username) = db::run(&st.db, move |c| {
         let _permit = permit;
         if !local::recovery_valid(c, &username, &code_hash, now())? {
             return Err(local::invalid_recovery());
@@ -423,7 +480,7 @@ async fn reset_password(
         let tx = db::write_tx(c)?;
         let replacement = local::reset_password(&tx, &username, &code_hash, &credentials, now())?;
         tx.commit()?;
-        Ok(replacement)
+        Ok((replacement, username))
     })
     .await?;
     let jar = jar.remove(Cookie::build(auth::SESSION_COOKIE).path("/"));
@@ -431,72 +488,46 @@ async fn reset_password(
         jar,
         recovery_saved(
             &Ctx::new(&st, None),
+            &username,
             &replacement,
             "/login",
             "Sign in",
-            "Your password was reset and all your sessions were signed out.",
+            "Your new password is set. All passkeys were removed and all sessions were signed out.",
         ),
     )
         .into_response())
 }
 
-async fn recovery_settings(State(st): State<AppState>, AuthUser(s): AuthUser) -> Html<String> {
+async fn recovery_settings(State(st): State<AppState>, AuthUser(s): AuthUser) -> AppResult<Html<String>> {
+    let uid = s.user.id;
+    let (password, keys) = db::run(&st.db, move |c| passkeys::methods(c, uid)).await?;
     let ctx = Ctx::new(&st, Some(s));
-    layout::page_with(
-        &ctx,
-        "Recovery code",
-        Opts {
-            noindex: true,
-            ..Default::default()
-        },
+    Ok(layout::page_with(
+        &ctx, "Recovery code", Opts { noindex: true, ..Default::default() },
         html! {
+            (passkeys::script())
             h1 { "Recovery code" }
             p { "Create a recovery code if you don’t have one, or replace a code you lost. Creating a code invalidates any previous one." }
             form.stack method="post" action="/account/recovery" {
                 (ctx.csrf_field())
-                label { "Current password " input type="password" name="password" required autocomplete="current-password"; }
-                div { button.primary type="submit" { "Create recovery code" } }
+                (passkeys::confirmation(password, keys > 0, "Create recovery code"))
             }
         },
-    )
-}
-
-#[derive(Deserialize)]
-struct RecoverySettingsForm {
-    csrf: String,
-    password: String,
+    ))
 }
 
 async fn replace_recovery(
     State(st): State<AppState>,
     AuthUser(s): AuthUser,
-    Form(f): Form<RecoverySettingsForm>,
+    jar: CookieJar,
+    Form(f): Form<passkeys::Confirmation>,
 ) -> AppResult<Response> {
-    s.check_csrf(&f.csrf)?;
-    if f.password.len() > 1024 {
-        return Err(bad_login());
-    }
-    let username = &s.user.username;
-    let Ok(permit) = st.login_limits.hashes.clone().try_acquire_owned() else {
-        return Ok(limited());
-    };
-    if !st.login_limits.allow(username) {
-        return Ok(limited());
-    }
-    let uid = s.user.id;
-    let code = db::run(&st.db, move |c| {
-        let _permit = permit;
-        local::replace_recovery_code(c, uid, &f.password)
-    })
-    .await?;
+    let code = passkeys::confirmed(&st, &s, &jar, f, local::replace_recovery_code).await?;
+    let username = s.user.username.clone();
     Ok(recovery_saved(
-        &Ctx::new(&st, Some(s)),
-        &code,
-        "/account",
-        "Back to your account",
+        &Ctx::new(&st, Some(s)), &username, &code, "/account", "Back to your account",
         "This code replaces any previous recovery code.",
-    )
-    .into_response())
+    ).into_response())
 }
 
 fn link_privacy_notice() -> maud::Markup {
@@ -521,7 +552,7 @@ fn share_link(
         title,
         html! {
             h1 { (title) }
-            p { (help) " The link works once and expires in 48 hours." }
+            p { (help) " The link works once and expires in " (local::LINK_LIFETIME_DAYS) " days." }
             (copyable("share-link", &format!("{}{path}#{token}", st.cfg.base_url), "Copy link"))
         },
     )
@@ -785,8 +816,7 @@ async fn claim(
             p { "Already registered? " a href="/login?next=%2Fclaim" data-link-sign-in { "Sign in to use your existing account" } "." }
             form.stack method="post" action="/claim/register" {
                 input type="hidden" name="token" value=(f.token) data-link-token;
-                (registration_fields(&claim.byline))
-                label.check { input type="checkbox" name="confirm" value="yes" required; " This is my byline." }
+                (registration_fields(&claim.byline, true))
                 div { button.primary type="submit" { "Create account and claim byline" } }
             }
         }
@@ -799,6 +829,17 @@ mod tests {
     use axum::body::Body;
     use axum::http::Request;
     use tower::ServiceExt;
+
+    #[test]
+    fn new_usernames_need_a_letter_or_digit_anywhere() {
+        for name in ["first.last", "first..last", ".alice", "alice_", "-7.", "..A"] {
+            assert_eq!(signup_username(name).unwrap(), name.to_ascii_lowercase());
+        }
+        for name in ["...", "_-_", ".-_"] {
+            assert!(signup_username(name).is_err());
+            assert_eq!(local::username(name).as_deref(), Some(name));
+        }
+    }
 
     #[tokio::test]
     async fn claim_registration_only_grants_authorship_until_a_separate_invitation() {
@@ -836,7 +877,7 @@ mod tests {
             app.clone().oneshot(request)
         };
         let signup = |username: &str, confirm: &str| {
-            post("/claim/register", format!("token={token}&username={username}&name=Grace&password=example-password&confirm={confirm}"), "")
+            post("/claim/register", format!("token={token}&username={username}&name=Grace&password=example-password&confirm={confirm}&contact_email=grace%40example.org"), "")
         };
         assert_eq!(post("/claim", format!("token={token}"), "").await.unwrap().status(), StatusCode::OK);
         assert_eq!(signup("grace", "no").await.unwrap().status(), StatusCode::BAD_REQUEST);
@@ -857,6 +898,7 @@ mod tests {
             ).unwrap();
             assert!(papers::is_author(&c, 1, uid).unwrap());
             assert!(!papers::is_author(&c, 2, uid).unwrap());
+            assert_eq!(local::contact_email(&c, uid).unwrap().as_deref(), Some("grace@example.org"));
             (uid, csrf)
         };
         let accept = |csrf: &str| post("/invite/accept", format!("csrf={csrf}&token={invite}"), cookie);

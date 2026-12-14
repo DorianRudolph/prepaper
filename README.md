@@ -16,7 +16,7 @@ for the bundled SQLite library.
 cargo run --locked
 ```
 
-Open [the local site](http://127.0.0.1:3000). On first run, development mode
+Open [the local site](http://localhost:3000). On first run, development mode
 creates `prepaper-dev-v17.sqlite3` with example announcements, a pending
 submission and four demo accounts. **Keep the demo on a private machine.**
 The accounts share a publicly documented password.
@@ -39,6 +39,27 @@ cargo run --locked --features orcid-linking -- -c orcid.demo.toml
 Choose **Account → Connect ORCID**. The demo simulates authorization, token
 exchange and revocation without contacting ORCID.
 
+### Passkeys and account recovery
+
+Use `localhost` for local WebAuthn testing. In production, set `base_url`
+to the exact HTTPS origin where people will sign in. The hostname is the
+relying party ID. Passkeys registered on one hostname will not work on a
+different hostname. Pending challenges live in the server process for up
+to five minutes, so send both requests to the same process.
+
+New users can choose a discoverable passkey or a password. Existing users
+can add passkeys under **Account → Manage passkeys**. Each passkey requires
+user verification. Adding and removing keys or replacing a recovery code
+requires the current password or a fresh passkey assertion.
+
+Keep your username and recovery code somewhere you can reach if you lose
+your device. Using the code sets a new password, revokes all passkeys and
+sessions, and issues a replacement code. You can then register new passkeys.
+
+An optional private contact email can be added at registration or under
+**Account → Contact email**. Changing or removing it requires a password
+or passkey. The site sends no automated email.
+
 ### Tests
 
 ```sh
@@ -54,7 +75,7 @@ timestamp request to DFN, run `cargo test --locked dfn_interoperability -- --ign
 An announcement consists of a Markdown file with YAML front matter, optional
 figures and an optional `references.bib`. Authors can edit the source or use
 the form. The server validates both and renders a preview. The [format
-guide](http://127.0.0.1:3000/help) is available on the local site.
+guide](http://localhost:3000/help) is available on the local site.
 
 - Use `$...$` for inline math and `$$...$$` for display math. Titles allow
   inline math. The server uses math-core to render MathML.
@@ -112,7 +133,7 @@ In a second terminal, run the following command as the same service user.
 ```
 
 Open the printed link privately, register and save the recovery code. Each
-invitation works once and expires after 48 hours. Replace `USERNAME` below
+invitation works once and expires after seven days. Replace `USERNAME` below
 with your login name to grant review and invitation permissions separately.
 
 ```sh
@@ -124,6 +145,12 @@ Admins review submissions at `/admin`. The `[announce]` section controls the
 UTC schedule, submission cutoff and review requirement. Run
 `./target/release/prepaper --help` for the other administrative commands.
 
+To contact someone about their account or submissions, use
+`./target/release/prepaper --config prepaper.toml contact USERNAME`.
+The address is unverified. Keep messages free of private account or
+submission details and recovery codes. Verify the account holder independently
+before helping with recovery.
+
 ### Co-authors and profiles
 
 Drafts save automatically. Submitters share the privacy notice with each
@@ -131,7 +158,9 @@ co-author before entering their name and confirm everyone's agreement
 before submitting. Co-authors can be credited without an account.
 
 After publication, the submitter or an administrator can use **Manage
-co-author links** to issue a private link for an unclaimed byline. Claiming
+co-author links** to issue a private link for an unclaimed byline. The link
+works once and expires after seven days. Creating a new link for the same
+byline and version invalidates the previous one. Claiming
 a byline grants permission to manage that announcement, including editing,
 retracting and deleting it. A co-author who later receives an invitation
 can accept it while signed in to keep the same account and researcher ID.
@@ -175,7 +204,8 @@ unpublished drafts and pending announcements.
 Before restoring, stop the service and preserve the current database and
 its write-ahead log. Check the restored copy with `PRAGMA integrity_check`.
 Keep timestamping paused and reconcile deletions, name corrections, ORCID
-withdrawals, cancelled requests and receipt removals against newer records.
+withdrawals, contact email changes or removals, passkey removals, password resets, cancelled requests and
+receipt removals against newer records.
 Invalidate restored sessions, invitations and claim links before bringing
 the service back online.
 

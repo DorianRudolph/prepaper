@@ -32,6 +32,7 @@ static ASSETS: LazyLock<HashMap<&'static str, Asset>> = LazyLock::new(|| {
     let list: &[(&str, &[u8], &str)] = &[
         asset!("app.css", "text/css; charset=utf-8"),
         asset!("mathmlfixes.css", "text/css; charset=utf-8"),
+        asset!("passkeys.js", "text/javascript; charset=utf-8"),
         asset!("app.js", "text/javascript; charset=utf-8"),
         asset!("editor.js", "text/javascript; charset=utf-8"),
         asset!("orcid-id.svg", "image/svg+xml"),

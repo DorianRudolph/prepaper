@@ -88,7 +88,11 @@ pub async fn show(State(st): State<AppState>, AuthUser(s): AuthUser, Query(q): Q
                     @if !u.endorsed() {
                         p { "You can manage announcements you’ve claimed. To submit new ones, open a pilot invitation while signed in and choose “Accept invitation”." }
                     }
-                    p.small { a href="/account/recovery" { "Manage recovery code" } }
+                    p.small {
+                        a href="/account/contact-email" { "Contact email" } " · "
+                        a href="/account/passkeys" { "Manage passkeys" } " · "
+                        a href="/account/recovery" { "Manage recovery code" }
+                    }
                 }
 
                 @if can_link || link.is_some() || pending {
@@ -182,7 +186,7 @@ pub async fn show(State(st): State<AppState>, AuthUser(s): AuthUser, Query(q): Q
                 @if u.can_invite {
                     section {
                         h2 { "Pilot invitations" }
-                        p { "Invite a researcher to submit new announcements. They can register or accept with an existing account. The link works once within 48 hours." }
+                        p { "Invite a researcher to submit new announcements. They can register or accept with an existing account. The link works once and expires after " (crate::local_accounts::LINK_LIFETIME_DAYS) " days." }
                         form method="post" action="/account/invites" {
                             (ctx.csrf_field())
                             button type="submit" { "Create invitation" }
@@ -336,14 +340,16 @@ fn export_submissions(c: &Connection, uid: i64) -> rusqlite::Result<Vec<Value>> 
 pub fn export_json(c: &Connection, uid: i64) -> rusqlite::Result<Value> {
     let account = rows(
         c,
-        "SELECT u.id, a.username, u.name, u.is_admin, a.can_invite, a.can_link_orcid, u.created_at, u.last_login_at, u.endorsed_at, u.feed_categories, r.id
-         FROM users u JOIN researchers r ON r.user_id = u.id JOIN local_accounts a ON a.user_id = u.id WHERE u.id = ?1",
+        "SELECT u.id, a.username, u.name, u.is_admin, a.can_invite, a.can_link_orcid, u.created_at, u.last_login_at, u.endorsed_at, u.feed_categories, r.id, e.email, e.saved_at
+         FROM users u JOIN researchers r ON r.user_id = u.id JOIN local_accounts a ON a.user_id = u.id
+         LEFT JOIN contact_emails e ON e.user_id = u.id WHERE u.id = ?1",
         [uid],
-        &["id", "username", "name", "is_admin", "can_invite", "can_link_orcid", "created_at", "last_login_at", "endorsed_at", "feed_categories", "researcher_id"],
+        &["id", "username", "name", "is_admin", "can_invite", "can_link_orcid", "created_at", "last_login_at", "endorsed_at", "feed_categories", "researcher_id", "unverified_contact_email", "contact_email_saved_at"],
     )?;
     Ok(json!({
         "generated_at": util::fmt_rfc3339(now()),
         "account": account.into_iter().next(),
+        "passkeys": rows(c, "SELECT label, created_at, last_used_at FROM passkeys WHERE user_id = ?1 ORDER BY id", [uid], &["label", "created_at", "last_used_at"])?,
         "sessions": rows(c, "SELECT created_at, expires_at FROM sessions WHERE user_id = ?1", [uid], &["created_at", "expires_at"])?,
         "activity": rows(c, "SELECT action, detail, created_at FROM activity WHERE user_id = ?1 ORDER BY created_at", [uid], &["action", "detail", "created_at"])?,
         "orcid_connection": rows(c, "SELECT orcid, verified_at, consent_at, notice_version, show_byline FROM orcid_links WHERE user_id = ?1", [uid], &["orcid", "verified_at", "consent_at", "notice_version", "show_byline"])?.into_iter().next(),
@@ -521,7 +527,7 @@ pub async fn delete_page(State(st): State<AppState>, AuthUser(s): AuthUser) -> A
                 }
                 section #account {
                     h2 { "Delete your account" }
-                    p { "Deleting your account signs you out on all devices and removes your drafts, activity and stars. "
+                    p { "Deleting your account signs you out on all devices and removes your contact email, drafts, activity and stars. "
                         "It also withdraws your pending submissions and cancels unused links you created. "
                         a href="/privacy#retention" { "How long we keep backups" } "."
                     }

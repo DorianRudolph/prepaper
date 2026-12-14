@@ -56,13 +56,15 @@ enum Command {
     Announce,
     /// Print the data export for an account.
     Export { account: String },
+    /// Show the optional, unverified contact address for one account.
+    Contact { username: String },
     /// Grant or revoke administrator rights for an existing account.
     Admin {
         account: String,
         #[arg(long)]
         revoke: bool,
     },
-    /// Invite one new or existing account to submit announcements within a 48-hour redemption window.
+    /// Create a single-use invitation to submit announcements, valid for one week.
     Invite,
     /// Grant or revoke permission to issue pilot invitations.
     Inviter {
@@ -98,6 +100,15 @@ async fn main() -> anyhow::Result<()> {
             let c = pool.get()?;
             let uid = account_id(&c, &account)?;
             println!("{}", serde_json::to_string_pretty(&web::account::export_json(&c, uid)?)?);
+            Ok(())
+        }
+        Command::Contact { username } => {
+            let c = pool.get()?;
+            let uid = account_id(&c, &username)?;
+            match local_accounts::contact_email(&c, uid)? {
+                Some(email) => println!("Unverified contact email for {username}: {email}"),
+                None => println!("No contact email saved for {username}."),
+            }
             Ok(())
         }
         Command::Admin { account, revoke } => {

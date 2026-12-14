@@ -179,7 +179,7 @@ body.wide footer.site { width: calc(100% - 2rem); }
 .banner.review textarea { width: 100%; }
 
 /* Forms and buttons */
-input[type=text], input[type=password], input[type=search], input[type=url], input:not([type]), select, textarea {
+input[type=text], input[type=email], input[type=password], input[type=search], input[type=url], input:not([type]), select, textarea {
   font: inherit; color: var(--fg); background: var(--bg);
   border: 1px solid var(--line-strong); border-radius: 3px; padding: 0.2em 0.4em;
   /* A select is as wide as its longest option, and a text field as wide as its size attribute:
@@ -203,7 +203,8 @@ button.link:hover { text-decoration: underline; }
 form.inline { display: inline; }
 .copyable { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; margin: 1em 0; }
 .copyable code { overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
-.copyable button[hidden] { display: none; }
+button[hidden], form.stack[hidden] { display: none; }
+[data-key-status] { color: var(--err); }
 .orcid-actions {
   display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
   width: fit-content; max-width: 100%; gap: 0.6em; margin-top: 0.65em;

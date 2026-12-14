@@ -448,6 +448,7 @@ async fn author_pages_require_published_credits_and_respect_orcid_visibility() {
             "INSERT INTO users (id,name,created_at) VALUES (10,'Ada',0),(20,'Grace',0);
              INSERT INTO local_accounts (user_id,username,salt,password_hash,can_link_orcid)
                 VALUES (20,'private_login',X'00',X'00',1),(10,'ada',X'00',X'00',1);
+             INSERT INTO contact_emails (user_id,email,saved_at) VALUES (20,'private@example.org',1);
              INSERT INTO orcid_links (user_id,orcid,verified_at,consent_at,notice_version)
                 VALUES (20,'0000-0002-1825-0097',1,1,'test');"
         ).unwrap();
@@ -491,6 +492,8 @@ async fn author_pages_require_published_credits_and_respect_orcid_visibility() {
     signed_in("/author/2", "reader", StatusCode::NOT_FOUND).await;
     signed_in("/author/2?page=2", "owner", StatusCode::NOT_FOUND).await;
     assert!(signed_in("/account", "owner", ok).await.contains(r#"href="/author/2">Preview author profile</a>"#));
+    assert!(signed_in("/account/contact-email", "owner", ok).await.contains("private@example.org"));
+    assert!(!signed_in("/account/contact-email", "reader", ok).await.contains("private@example.org"));
     let preview = signed_in("/author/2", "owner", ok).await;
     assert!(preview.contains("Private preview") && preview.contains("Grace"));
     assert!(!preview.contains("Test result") && !preview.contains("0000-0002-1825-0097"));
@@ -505,7 +508,10 @@ async fn author_pages_require_published_credits_and_respect_orcid_visibility() {
     assert!(page.contains("Test result") && page.contains(r#"href="/author/2">Grace</a>"#));
     assert!(!page.contains("private_login") && !page.contains("0000-0002-1825-0097"));
     pool.get().unwrap().execute("UPDATE orcid_links SET show_byline = 1", []).unwrap();
-    assert!(get("/author/2", ok).await.contains("0000-0002-1825-0097"));
+    let public = get("/author/2", ok).await;
+    assert!(public.contains("0000-0002-1825-0097"));
+    assert!(!public.contains("private@example.org"));
+    assert!(!get("/p/pp:20261212:0001", ok).await.contains("private@example.org"));
     pool.get().unwrap().execute("UPDATE local_accounts SET can_link_orcid = 0", []).unwrap();
     assert!(!get("/author/2", ok).await.contains("0000-0002-1825-0097"));
 }

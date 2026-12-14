@@ -42,6 +42,14 @@ pub(crate) fn initialize_schema(conn: &mut Connection) -> anyhow::Result<()> {
         tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     }
     tx.execute_batch(include_str!("timestamp/schema.sql"))?;
+    tx.execute_batch(include_str!("passkeys.sql"))?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS contact_emails (
+            user_id INTEGER PRIMARY KEY REFERENCES local_accounts(user_id) ON DELETE CASCADE,
+            email TEXT NOT NULL CHECK(length(email) BETWEEN 1 AND 254),
+            saved_at INTEGER NOT NULL
+        );",
+    )?;
     tx.commit()?;
     Ok(())
 }

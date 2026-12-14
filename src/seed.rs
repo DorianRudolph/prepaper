@@ -543,7 +543,7 @@ fn seed_accounts(tx: &rusqlite::Transaction<'_>, t0: i64, _cfg: &Config) -> anyh
         let token = crate::local_accounts::issue_invite(tx, None, t0)?;
         let (uid, _) = crate::local_accounts::register(
             tx, &crate::local_accounts::secret_hash(&token), username, name,
-            &crate::local_accounts::password_hash(DEMO_PASSWORD), t0,
+            Some(&crate::local_accounts::password_hash(DEMO_PASSWORD)), t0,
         )?;
         if i == 0 {
             tx.execute("UPDATE users SET is_admin = 1 WHERE id = ?1", [uid])?;
